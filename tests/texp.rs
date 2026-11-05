@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use web2rust::{decl, DeclKind, Lexer};
 
@@ -36,8 +37,16 @@ fn texp() -> Option<Vec<u8>> {
 }
 
 fn scratch() -> PathBuf {
+    // The tests run in parallel and each calls `texp`, so the name has to be
+    // unique per call and not just per process: two of them sharing a
+    // directory means one removes it while the other is still tangling.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let mut dir = std::env::temp_dir();
-    dir.push(format!("web2rust-test-{}", std::process::id()));
+    dir.push(format!(
+        "web2rust-test-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     dir
 }
 
@@ -47,22 +56,39 @@ fn every_module_marker_closes() {
         return;
     };
     let lexed = Lexer::new(&src).lex().expect("tex.p lexes");
-    // `tangle` writes one marker pair per module, and the last module ends at
-    // the end of the file.
+    // The last module ends at the end of the file, so every span is non-empty.
     assert!(
         lexed.modules.len() > 1000,
         "only {} modules",
         lexed.modules.len()
     );
-    let mut numbers: Vec<u32> = lexed.modules.iter().map(|span| span.number).collect();
-    numbers.sort_unstable();
-    numbers.dedup();
-    assert_eq!(
-        numbers.len(),
-        lexed.modules.len(),
-        "a module number repeats"
-    );
     assert!(lexed.modules.iter().all(|span| span.end > span.start));
+    // A number is not unique: `tangle` inlines the body of a module reference
+    // wherever it is used, so `{404:}` appears at every use of module 404
+    // (tex.p:1681, 4538, 5126, ...).  What has to hold is that the spans nest
+    // or are disjoint -- a marker pair may sit inside another one, never
+    // partly overlap it.
+    let mut spans: Vec<_> = lexed.modules.iter().collect();
+    spans.sort_by_key(|span| (span.start, std::cmp::Reverse(span.end)));
+    let mut open: Vec<&web2rust::ModuleSpan> = Vec::new();
+    for span in spans {
+        while open.last().is_some_and(|top| top.end <= span.start) {
+            open.pop();
+        }
+        if let Some(top) = open.last() {
+            assert!(
+                span.end <= top.end,
+                "module {} at {}..{} leaves module {} at {}..{}",
+                span.number,
+                span.start,
+                span.end,
+                top.number,
+                top.start,
+                top.end
+            );
+        }
+        open.push(span);
+    }
 }
 
 #[test]
