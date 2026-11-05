@@ -2,9 +2,10 @@
 //!
 //! This is the inventory the translator needs before it can emit anything:
 //! which routines exist, where each one starts in the WEB source, whether it
-//! is a `forward` declaration, and what its parameters are.  Nested routines
-//! are included — `initialize` declares a dozen of its own — because Pascal
-//! scoping is one of the things the emitter has to lower.
+//! is a `forward` declaration, and what its parameters are.  The index is
+//! flat: `tangle` writes `tex.p` with every routine declared at the top
+//! level, so the 356 headers are the whole list.  The scan does not care
+//! where a header sits, so a nested one would be indexed as well.
 
 use crate::lexer::{Sym, Token};
 

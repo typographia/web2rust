@@ -7,9 +7,10 @@
 //! program, so the change files never have to be understood either
 //! (`docs/06-web2rust.md`).
 //!
-//! This crate is the first layer: a lexer that records the module a token
-//! came from, and a declaration index over it.  The statement parser and the
-//! emitter follow; nothing here translates a statement yet.
+//! This crate is the first two layers: a lexer that records the module a
+//! token came from, a declaration index over it, and a statement parser that
+//! turns the bodies into a tree.  The emitter follows; nothing here writes
+//! Rust yet.
 //!
 //! The point of the module numbers is traceability.  Every declaration this
 //! index reports carries the module it starts in, so the Rust the emitter
@@ -18,6 +19,8 @@
 
 pub mod decl;
 pub mod lexer;
+pub mod pascal;
 
 pub use decl::{Decl, DeclKind};
 pub use lexer::{Error, Kind, Lexed, Lexer, ModuleSpan, Sym, Token};
+pub use pascal::{BinOp, Expr, Program, Routine, Stmt, StmtKind, UnOp};

@@ -93,6 +93,10 @@ pub enum Kind {
     /// A decimal literal.  Values up to 2^31 appear, and a negative one is a
     /// minus sign followed by its magnitude.
     Int(i64),
+    /// A real literal, kept as written: `0.0`, `3.141592653`.  Pascal reals
+    /// are only used for the glue ratio, and the text is enough for the
+    /// emitter to choose `f64` for them.
+    Real(String),
     /// A string, with `''` already folded to a single quote.
     Str(Vec<u8>),
     /// Punctuation.
@@ -251,6 +255,13 @@ impl<'a> Lexer<'a> {
         })? + at;
         let body = &self.src[at..close];
         at = close + 1;
+        // A comment may span lines -- WEB writes prose in them -- and the
+        // line count has to include those newlines, or every token after it
+        // is reported on the wrong line.
+        self.line += self.src[self.at..at]
+            .iter()
+            .filter(|&&byte| byte == b'\n')
+            .count() as u32;
         self.at = at;
         // `{:n}` closes the innermost marker; `{n:}` opens one.  Anything
         // else is a compiler directive (`{$C-,A+,D-}`) and is skipped.
@@ -316,6 +327,23 @@ impl<'a> Lexer<'a> {
         let mut at = self.at;
         while self.src.get(at).is_some_and(u8::is_ascii_digit) {
             at += 1;
+        }
+        // A real literal: `0.0`, `3.141592653`.  A `.` that is not followed by
+        // a digit is the range operator of `1..2` or a field selector.
+        if self.src.get(at) == Some(&b'.') && self.src.get(at + 1).is_some_and(u8::is_ascii_digit) {
+            at += 1;
+            while self.src.get(at).is_some_and(u8::is_ascii_digit) {
+                at += 1;
+            }
+            let text = String::from_utf8_lossy(&self.src[start..at]).into_owned();
+            self.at = at;
+            return Token {
+                kind: Kind::Real(text),
+                module: self.module(),
+                line: self.line,
+                start,
+                end: at,
+            };
         }
         let text = core::str::from_utf8(&self.src[start..at]).unwrap_or("0");
         self.at = at;

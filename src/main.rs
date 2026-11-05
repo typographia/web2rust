@@ -2,20 +2,22 @@
 //!
 //!     web2rust decls FILE      every procedure and function, with its module
 //!     web2rust modules FILE    every WEB module, with its line and size
+//!     web2rust stmts FILE      every routine, with its statement count
 //!
 //! FILE is `tex.p`, as `tangle tex.web` writes it.
 
 use std::process::ExitCode;
 
-use web2rust::{decl, Lexer};
+use web2rust::{decl, pascal, Lexer, Routine, Stmt};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [command, path] if command == "decls" => run(path, decls),
         [command, path] if command == "modules" => run(path, modules),
+        [command, path] if command == "stmts" => run(path, stmts),
         _ => {
-            eprintln!("usage: web2rust decls|modules FILE");
+            eprintln!("usage: web2rust decls|modules|stmts FILE");
             ExitCode::from(2)
         }
     }
@@ -74,4 +76,31 @@ fn modules(src: &[u8]) -> Result<String, String> {
         ));
     }
     Ok(out)
+}
+
+/// Every routine, indented by how deeply it is declared, with the module its
+/// header is in and how many statements its body has.
+fn stmts(src: &[u8]) -> Result<String, String> {
+    let lexed = Lexer::new(src).lex().map_err(|error| error.to_string())?;
+    let program = pascal::program(&lexed.tokens).map_err(|error| error.to_string())?;
+    let mut out = String::new();
+    for routine in &program.routines {
+        push_routine(routine, 0, &mut out);
+    }
+    out.push_str(&format!("main\t{}\n", program.body.count()));
+    Ok(out)
+}
+
+fn push_routine(routine: &Routine, depth: usize, out: &mut String) {
+    let count = routine.body.as_ref().map_or(0, Stmt::count);
+    out.push_str(&format!(
+        "{}{}\t{}\t{}\n",
+        "  ".repeat(depth),
+        routine.name,
+        routine.module,
+        count
+    ));
+    for nested in &routine.nested {
+        push_routine(nested, depth + 1, out);
+    }
 }
