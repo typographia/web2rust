@@ -1,0 +1,13 @@
+[package]
+name = "web2rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Reads tangle's Pascal output as the input language of the WEB to Rust oracle"
+
+[dependencies]
+
+[lints]
+workspace = true
